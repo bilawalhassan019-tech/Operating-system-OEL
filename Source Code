@@ -1,0 +1,194 @@
+#include <iostream>
+#include <vector>
+using namespace std;
+
+struct Block {
+    int id;
+    int start;
+    int size;
+    bool free;
+    int process_id;
+};
+
+vector<Block> memory;
+int last_alloc = 0;
+
+// Display memory
+void display() {
+    cout << "\nID\tStart\tSize\tStatus\tProcess\n";
+    for (auto &b : memory) {
+        cout << b.id << "\t" << b.start << "\t" << b.size << "\t"
+             << (b.free ? "Free" : "Allocated") << "\t"
+             << (b.free ? "-" : to_string(b.process_id)) << endl;
+    }
+}
+
+// Merge adjacent free blocks
+void mergeBlocks() {
+    for (int i = 0; i < memory.size() - 1; i++) {
+        if (memory[i].free && memory[i + 1].free) {
+            memory[i].size += memory[i + 1].size;
+            memory.erase(memory.begin() + i + 1);
+            i--;
+            cout << "Blocks merged!\n";
+        }
+    }
+}
+
+// Split block
+void splitBlock(int i, int size, int pid) {
+    Block allocated = memory[i];
+    allocated.size = size;
+    allocated.free = false;
+    allocated.process_id = pid;
+
+    Block remaining;
+    remaining.start = memory[i].start + size;
+    remaining.size = memory[i].size - size;
+    remaining.free = true;
+    remaining.id = memory.size();
+    remaining.process_id = -1;
+
+    memory[i] = allocated;
+
+    if (remaining.size > 20)
+        memory.insert(memory.begin() + i + 1, remaining);
+}
+
+// FIRST FIT
+bool firstFit(int size, int pid) {
+    for (int i = 0; i < memory.size(); i++) {
+        if (memory[i].free && memory[i].size >= size) {
+            splitBlock(i, size, pid);
+            return true;
+        }
+    }
+    return false;
+}
+
+// NEXT FIT
+bool nextFit(int size, int pid) {
+    int n = memory.size();
+    for (int i = 0; i < n; i++) {
+        int idx = (last_alloc + i) % n;
+        if (memory[idx].free && memory[idx].size >= size) {
+            splitBlock(idx, size, pid);
+            last_alloc = idx;
+            return true;
+        }
+    }
+    return false;
+}
+
+// BEST FIT
+bool bestFit(int size, int pid) {
+    int best = -1;
+    for (int i = 0; i < memory.size(); i++) {
+        if (memory[i].free && memory[i].size >= size) {
+            if (best == -1 || memory[i].size < memory[best].size)
+                best = i;
+        }
+    }
+    if (best != -1) {
+        splitBlock(best, size, pid);
+        return true;
+    }
+    return false;
+}
+
+// WORST FIT
+bool worstFit(int size, int pid) {
+    int worst = -1;
+    for (int i = 0; i < memory.size(); i++) {
+        if (memory[i].free && memory[i].size >= size) {
+            if (worst == -1 || memory[i].size > memory[worst].size)
+                worst = i;
+        }
+    }
+    if (worst != -1) {
+        splitBlock(worst, size, pid);
+        return true;
+    }
+    return false;
+}
+
+// DEALLOCATE
+void deallocate(int pid) {
+    for (auto &b : memory) {
+        if (!b.free && b.process_id == pid) {
+            b.free = true;
+            b.process_id = -1;
+        }
+    }
+    mergeBlocks();
+}
+
+// FRAGMENTATION REPORT
+void report() {
+    int total = 0, count = 0, largest = 0;
+
+    for (auto &b : memory) {
+        if (b.free) {
+            total += b.size;
+            count++;
+            if (b.size > largest)
+                largest = b.size;
+        }
+    }
+
+    cout << "\nTotal Free Memory: " << total << " KB";
+    cout << "\nFree Blocks: " << count;
+    cout << "\nLargest Free Block: " << largest << " KB";
+    cout << "\nExternal Fragmentation: " << (count > 1 ? "Yes" : "No") << endl;
+}
+
+// RESET MEMORY
+void initMemory() {
+    memory.clear();
+    int sizes[] = {100, 200, 50, 300, 150, 80, 144};
+    int start = 0;
+
+    for (int i = 0; i < 7; i++) {
+        memory.push_back({i, start, sizes[i], true, -1});
+        start += sizes[i];
+    }
+}
+
+// SIMULATION
+void simulate(string algo) {
+    initMemory();
+    cout << "\n===== " << algo << " =====\n";
+
+    int requests[] = {70, 120, 60, 200, 300};
+
+    for (int i = 0; i < 5; i++) {
+        bool ok = false;
+
+        if (algo == "First Fit") ok = firstFit(requests[i], i + 1);
+        if (algo == "Next Fit") ok = nextFit(requests[i], i + 1);
+        if (algo == "Best Fit") ok = bestFit(requests[i], i + 1);
+        if (algo == "Worst Fit") ok = worstFit(requests[i], i + 1);
+
+        cout << "\nAllocating " << requests[i] << " KB: ";
+        cout << (ok ? "Success" : "Failed") << endl;
+
+        display();
+    }
+
+    // Deallocation
+    deallocate(2);
+    deallocate(4);
+
+    cout << "\nAfter Deallocation:\n";
+    display();
+
+    report();
+}
+
+int main() {
+    simulate("First Fit");
+    simulate("Next Fit");
+    simulate("Best Fit");
+    simulate("Worst Fit");   
+return 0;
+}
